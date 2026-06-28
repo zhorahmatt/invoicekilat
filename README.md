@@ -1,6 +1,6 @@
-# thuuba invoice
+# Invoice Kilat
 
-Invoicing app for **thuuba digital**, ported from the Claude Design `Thuuba Invoice.dc.html`
+Invoicing app for **Invoice Kilat**, ported from the Claude Design `Thuuba Invoice.dc.html`
 to Next.js (App Router, TypeScript) + Supabase.
 
 Screens: invoice list (stats / filter / search), create (form + live preview), invoice detail
