@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# thuuba invoice
 
-## Getting Started
+Invoicing app for **thuuba digital**, ported from the Claude Design `Thuuba Invoice.dc.html`
+to Next.js (App Router, TypeScript) + Supabase.
 
-First, run the development server:
+Screens: invoice list (stats / filter / search), create (form + live preview), invoice detail
+(document + activity timeline), and a design-system reference. Light/dark theme, IDR/USD/EUR
+formatting, PPN 11% tax.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Setup
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+1. Install deps:
+   ```bash
+   npm install
+   ```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+2. Create a Supabase project, then copy env and fill in keys (Project Settings → API):
+   ```bash
+   cp .env.local.example .env.local
+   ```
+   - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` — client + server reads.
+   - `SUPABASE_SERVICE_ROLE_KEY` — server-only, used by `/app/api` route handlers for writes.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+3. Apply the schema and seed. Either paste the files into the Supabase **SQL editor**, or with the
+   Supabase CLI linked to your project:
+   ```bash
+   supabase db push                       # applies supabase/migrations/0001_init.sql
+   psql "$DATABASE_URL" -f supabase/seed.sql   # or paste seed.sql in the SQL editor
+   ```
 
-## Learn More
+4. Run:
+   ```bash
+   npm run dev
+   ```
+   Open http://localhost:3000.
 
-To learn more about Next.js, take a look at the following resources:
+Without Supabase env set, the app still builds and runs — the list shows an empty state with a
+configuration hint.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Architecture
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `app/` — routes: `/` list, `/invoices/new` create, `/invoices/[id]` detail, `/design-system`.
+  Reads happen in server components; writes go through `app/api/invoices`.
+- `lib/money.ts` — currency formatting. `lib/invoice.ts` — types, totals math, badge/logo helpers.
+- `lib/supabase/{server,client}.ts` — `@supabase/ssr` clients. `lib/data.ts` — query helpers.
+- `components/` — Sidebar, Header, ThemeToggle, list/create/detail UI.
+- All styling uses the design's CSS custom properties in `app/globals.css` (`:root` +
+  `[data-theme="dark"]`).
 
-## Deploy on Vercel
+## Auth (later)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The schema is auth-ready: `clients`, `invoices`, and `invoice_items` carry nullable `user_id`
+columns and RLS is currently **disabled**. To add auth, enable RLS, add `user_id = auth.uid()`
+policies, populate `user_id` on insert, and add a login flow (Supabase Auth or NextAuth).
+# invoicekilat
