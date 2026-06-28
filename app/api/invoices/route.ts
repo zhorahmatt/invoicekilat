@@ -1,25 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminClient } from "@/lib/supabase/server";
-
-const PALETTE = ["#0e9f6e", "#3b82f6", "#8b5cf6", "#f59e0b", "#ef4444", "#14b8a6"];
-
-interface SubIn {
-  desc: string;
-  qty: number;
-  rate: number;
-}
-interface ItemIn extends SubIn {
-  subs?: SubIn[];
-}
-
-const hasContent = (it: SubIn) => Boolean(it.desc?.trim()) || Number(it.rate);
-
-function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
+import { initialsOf, insertItems, randomColor, type ItemIn } from "@/lib/invoice-write";
 
 function isoDate(d: Date) {
   return d.toISOString().slice(0, 10);
@@ -75,14 +56,13 @@ export async function POST(req: Request) {
     clientId = existing?.id ?? null;
   }
   if (!clientId) {
-    const color = PALETTE[Math.floor(Math.random() * PALETTE.length)];
     const { data: client, error: cErr } = await supabase
       .from("clients")
       .insert({
         name: clientName.trim(),
         email: clientEmail.trim() || null,
         initials: initialsOf(clientName),
-        color,
+        color: randomColor(),
       })
       .select("id")
       .single();
@@ -149,38 +129,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: iErr?.message ?? "Invoice insert failed" }, { status: 500 });
   }
 
-  // Insert top-level lines first to get their ids, then their sub-items.
-  const parents = (items || []).filter(hasContent);
-  let pos = 0;
-  for (const parent of parents) {
-    const { data: row, error: pErr } = await supabase
-      .from("invoice_items")
-      .insert({
-        invoice_id: invoice.id,
-        description: parent.desc?.trim() || "",
-        qty: Number(parent.qty) || 0,
-        rate: Number(parent.rate) || 0,
-        position: pos++,
-        parent_id: null,
-      })
-      .select("id")
-      .single();
-    if (pErr || !row) {
-      return NextResponse.json({ error: pErr?.message ?? "Item insert failed" }, { status: 500 });
-    }
-    const subs = (parent.subs || []).filter(hasContent).map((s) => ({
-      invoice_id: invoice.id,
-      description: s.desc?.trim() || "",
-      qty: Number(s.qty) || 0,
-      rate: Number(s.rate) || 0,
-      position: pos++,
-      parent_id: row.id,
-    }));
-    if (subs.length) {
-      const { error: sErr } = await supabase.from("invoice_items").insert(subs);
-      if (sErr) return NextResponse.json({ error: sErr.message }, { status: 500 });
-    }
-  }
+  const itemErr = await insertItems(supabase, invoice.id, items);
+  if (itemErr) return NextResponse.json({ error: itemErr }, { status: 500 });
 
   return NextResponse.json({ number: invoice.number }, { status: 201 });
 }

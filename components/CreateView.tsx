@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fmt, type Currency } from "@/lib/money";
-import { computeTotals, type BusinessProfile } from "@/lib/invoice";
+import { computeTotals, type BusinessProfile, type Invoice } from "@/lib/invoice";
 import { elementToPdf } from "@/lib/pdf";
 import BrandIcon from "./BrandIcon";
 
@@ -40,34 +40,58 @@ const input: React.CSSProperties = {
   fontSize: 14,
 };
 
-export default function CreateView({ profile }: { profile: BusinessProfile }) {
+function mapInitialLines(inv: Invoice): { lines: Line[]; next: number } {
+  let id = 1;
+  const lines = inv.rows.map((r) => ({
+    id: id++,
+    desc: r.desc,
+    qty: r.qty,
+    rate: r.rate,
+    subs: r.subs.map((s) => ({ id: id++, desc: s.desc, qty: s.qty, rate: s.rate })),
+  }));
+  return { lines, next: id };
+}
+
+const DEFAULT_LINES: Line[] = [
+  {
+    id: 1,
+    desc: "Marketing website — UI/UX design",
+    qty: 1,
+    rate: 7500000,
+    subs: [
+      { id: 101, desc: "Wireframes & user flows", qty: 1, rate: 2000000 },
+      { id: 102, desc: "Hi-fi mockups", qty: 1, rate: 3500000 },
+    ],
+  },
+  { id: 2, desc: "Frontend development (Next.js)", qty: 1, rate: 11000000, subs: [] },
+  { id: 3, desc: "Design system & components", qty: 1, rate: 4000000, subs: [] },
+];
+
+export default function CreateView({
+  profile,
+  initial,
+}: {
+  profile: BusinessProfile;
+  initial?: Invoice;
+}) {
   const router = useRouter();
-  const [number, setNumber] = useState("");
-  const [senderName, setSenderName] = useState(profile.name);
-  const [senderEmail, setSenderEmail] = useState(profile.email);
-  const [senderAddress, setSenderAddress] = useState(profile.address);
-  const [clientName, setClientName] = useState("Aurora Studio");
-  const [clientEmail, setClientEmail] = useState("finance@aurora.studio");
-  const [docCurrency, setDocCurrency] = useState<Currency>("IDR");
-  const [includePPN, setIncludePPN] = useState(true);
+  const isEdit = !!initial;
+  const editNumber = initial?.number ?? "";
+  const initMapped = initial ? mapInitialLines(initial) : null;
+
+  const [number, setNumber] = useState(initial?.number ?? "");
+  const [senderName, setSenderName] = useState(initial?.sender.name ?? profile.name);
+  const [senderEmail, setSenderEmail] = useState(initial?.sender.email ?? profile.email);
+  const [senderAddress, setSenderAddress] = useState(initial?.sender.address ?? profile.address);
+  const [clientName, setClientName] = useState(initial?.client ?? "Aurora Studio");
+  const [clientEmail, setClientEmail] = useState(initial?.email ?? "finance@aurora.studio");
+  const [docCurrency, setDocCurrency] = useState<Currency>(initial?.currency ?? "IDR");
+  const [includePPN, setIncludePPN] = useState(initial?.ppn ?? true);
   const [notes, setNotes] = useState(
-    "Pembayaran via transfer BCA 5271-xxxx a.n. Invoice Kilat. Terima kasih!",
+    initial?.notes ?? "Pembayaran via transfer BCA 5271-xxxx a.n. Invoice Kilat. Terima kasih!",
   );
-  const [lineItems, setLineItems] = useState<Line[]>([
-    {
-      id: 1,
-      desc: "Marketing website — UI/UX design",
-      qty: 1,
-      rate: 7500000,
-      subs: [
-        { id: 101, desc: "Wireframes & user flows", qty: 1, rate: 2000000 },
-        { id: 102, desc: "Hi-fi mockups", qty: 1, rate: 3500000 },
-      ],
-    },
-    { id: 2, desc: "Frontend development (Next.js)", qty: 1, rate: 11000000, subs: [] },
-    { id: 3, desc: "Design system & components", qty: 1, rate: 4000000, subs: [] },
-  ]);
-  const [nextId, setNextId] = useState(200);
+  const [lineItems, setLineItems] = useState<Line[]>(initMapped?.lines ?? DEFAULT_LINES);
+  const [nextId, setNextId] = useState(initMapped?.next ?? 200);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -76,8 +100,8 @@ export default function CreateView({ profile }: { profile: BusinessProfile }) {
     if (!previewRef.current || downloading) return;
     setDownloading(true);
     try {
-      const name = (clientName.trim() || "invoice").replace(/\s+/g, "-").toLowerCase();
-      await elementToPdf(previewRef.current, `${name}-draft.pdf`);
+      const base = (number.trim() || clientName.trim() || "invoice").replace(/\s+/g, "-").toLowerCase();
+      await elementToPdf(previewRef.current, `${base}.pdf`);
     } catch {
       alert("Failed to generate PDF");
     } finally {
@@ -148,8 +172,10 @@ export default function CreateView({ profile }: { profile: BusinessProfile }) {
     if (saving) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/invoices", {
-        method: "POST",
+      const res = await fetch(
+        isEdit ? `/api/invoices/${encodeURIComponent(editNumber)}` : "/api/invoices",
+        {
+        method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           clientName,
@@ -169,7 +195,8 @@ export default function CreateView({ profile }: { profile: BusinessProfile }) {
             subs: l.subs.map((s) => ({ desc: s.desc, qty: s.qty, rate: s.rate })),
           })),
         }),
-      });
+      },
+      );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         alert(data.error || "Failed to save invoice");
@@ -828,7 +855,7 @@ export default function CreateView({ profile }: { profile: BusinessProfile }) {
               fontSize: 14,
             }}
           >
-            Save draft
+            {isEdit ? "Save changes" : "Save draft"}
           </button>
         </div>
       </div>

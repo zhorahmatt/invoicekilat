@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Status } from "@/lib/invoice";
 import { elementToPdf } from "@/lib/pdf";
@@ -76,6 +77,28 @@ export default function InvoiceActions({
   if (place === "header") {
     return (
       <div style={{ display: "flex", gap: 9 }}>
+        {status === "draft" && (
+          <Link
+            href={`/invoices/${encodeURIComponent(number)}/edit`}
+            className="hsurf2"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 7,
+              padding: "9px 14px",
+              border: "1px solid var(--border)",
+              borderRadius: 10,
+              background: "var(--surface)",
+              fontWeight: 600,
+              fontSize: 13,
+            }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" />
+            </svg>
+            Edit
+          </Link>
+        )}
         <button
           onClick={remove}
           disabled={busy}
